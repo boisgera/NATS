@@ -101,15 +101,21 @@ class ChatApp(App):
         self.shown = 0  # number of messages already displayed
 
     def compose(self):
-        with Horizontal():
-            with VerticalScroll(id="people-column") as column:
-                column.border_title = "People"
-                yield Static(id="people")
-            with Vertical():
-                log = RichLog(id="messages", wrap=True, min_width=0)
-                log.border_title = "Chat"
-                yield log
-                yield Input(id="input", placeholder="Type a message…")
+        widgets = [
+            Horizontal(
+                people := VerticalScroll(
+                    Static(id="people"),
+                    id="people-column",
+                ),
+                Vertical(
+                    messages := RichLog(id="messages", wrap=True, min_width=0),
+                    Input(id="input", placeholder="Type a message…"),
+                ),
+            )
+        ]
+        people.border_title = "People"
+        messages.border_title = "Chat"
+        return widgets
 
     async def on_mount(self):
         try:
