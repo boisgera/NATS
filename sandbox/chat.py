@@ -25,8 +25,10 @@ class Heartbeat:
         self.nc = nc
         self.name = name
         self.heartbeats = {}
-        self.listen_task = asyncio.create_task(self.listen())
-        self.publish_task = asyncio.create_task(self.publish())
+        self.tasks = [
+            asyncio.create_task(self.listen()),
+            asyncio.create_task(self.publish())
+        ]
 
     async def publish(self, period=0.5):
         while True:
@@ -52,7 +54,7 @@ class Messages:
         self.name = name
         self.messages = []
         self.listeners = []
-        self.listen_task = asyncio.create_task(self.listen())
+        self.tasks = [asyncio.create_task(self.listen())]
 
     async def send(self, message):
         await self.nc.publish(Messages.NAME, message.encode("utf-8"), reply=self.name)
@@ -104,7 +106,7 @@ class Contacts(VerticalScroll):
     async def sync(self, delay=3.0):
         while True:
             self.update_list(delay)
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(1.0)
 
     def update_list(self, delay):
         now = datetime.now().astimezone()
@@ -191,11 +193,7 @@ async def main():
         await app.run_async()
     finally:
         # Stop the tasks before closing the connection.
-        tasks = [
-            heartbeat.listen_task,
-            heartbeat.publish_task,
-            messages.listen_task,
-        ]
+        tasks =heartbeat.tasks + messages.tasks
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
