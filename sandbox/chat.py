@@ -40,35 +40,36 @@ class Heartbeat:
             name = msg.data.decode("utf-8", errors="replace")
             self.heartbeats[name] = datetime.now().astimezone()
 
-    def alive(self, delay=3.0):
-        now = datetime.now().astimezone()
-        return sorted(
-            name
-            for name, seen in self.heartbeats.items()
-            if now - seen <= timedelta(seconds=delay)
-        )
+    def __iter__(self):
+        return iter(self.heartbeats.items())
 
 
-class Chat:
+class Messages:
     NAME = "mines-chat"
 
     def __init__(self, nc, name):
         self.nc = nc
         self.name = name
         self.messages = []
+        self.listeners = []
         self.listen_task = asyncio.create_task(self.listen())
 
     async def send(self, message):
-        await self.nc.publish(Chat.NAME, message.encode("utf-8"), reply=self.name)
+        await self.nc.publish(Messages.NAME, message.encode("utf-8"), reply=self.name)
 
     async def listen(self):
-        sub = await self.nc.subscribe(Chat.NAME)
+        sub = await self.nc.subscribe(Messages.NAME)
         while True:
             msg = await sub.next_msg(timeout=None)
+            for queue in self.listeners:
+                await queue.put(msg)
             self.messages.append(msg)
 
     def __iter__(self):
         return iter(self.messages)
+    
+    def notify(self, queue):
+        self.listeners.append(queue)
 
     def __str__(self):
         text = ""
@@ -77,108 +78,130 @@ class Chat:
         return text
 
 
-class ChatApp(App):
-    CSS = """
-    #people-column {
+class Contacts(VerticalScroll):
+    DEFAULT_CSS = """
+    Contacts {
         width: 24;
         border: round $primary;
         border-title-color: $text;
     }
-    #messages {
+    """
+
+    def __init__(self, heartbeat):
+        super().__init__()
+        self.border_title = "Contacts"
+        self.heartbeat = heartbeat
+
+    def compose(self):
+        yield Static()
+
+    def on_mount(self):
+        self.sync_task = asyncio.create_task(self.sync())
+
+    def on_unmount(self):
+        self.sync_task.cancel()
+
+    async def sync(self, delay=3.0):
+        while True:
+            self.update_list(delay)
+            await asyncio.sleep(0.5)
+
+    def update_list(self, delay):
+        now = datetime.now().astimezone()
+        lines = []
+        for name, seen in sorted(self.heartbeat):
+            alive = now - seen <= timedelta(seconds=delay)
+            color = "red" if alive else "grey50"
+            lines.append(Text.assemble(("♥", color), " ", name))
+        self.query_one(Static).update(Text("\n").join(lines))
+
+
+class Conversation(Vertical):
+    DEFAULT_CSS = """
+    Conversation RichLog {
         height: 1fr;
         border: round $primary;
         border-title-color: $text;
     }
     """
 
-    def __init__(self, username, server=NATS_SERVER):
+    def __init__(self, messages):
         super().__init__()
-        self.username = username
-        self.server = server
-        self.nc = None
-        self.heartbeat = None
-        self.chat = None
-        self.shown = 0  # number of messages already displayed
+        self.messages = messages
+        self.queue = asyncio.Queue()
 
     def compose(self):
-        widgets = [
-            Horizontal(
-                people := VerticalScroll(
-                    Static(id="people"),
-                    id="people-column",
-                ),
-                Vertical(
-                    messages := RichLog(id="messages", wrap=True, min_width=0),
-                    Input(id="input", placeholder="Type a message…"),
-                ),
-            )
-        ]
-        people.border_title = "People"
-        messages.border_title = "Chat"
-        return widgets
+        log = RichLog(wrap=True, min_width=0)
+        log.border_title = "Chat"
+        yield log
+        yield Input(placeholder="Type a message…")
 
-    async def on_mount(self):
-        try:
-            self.nc = await nats.connect(self.server)
-        except (OSError, asyncio.TimeoutError, nats.errors.Error) as error:
-            self.exit(
-                return_code=1,
-                message=f"Cannot connect to {self.server}: {error!r}",
-            )
-            return
-        self.heartbeat = Heartbeat(self.nc, self.username)
-        self.chat = Chat(self.nc, self.username)
-        self.set_interval(0.5, self.show_people)
-        self.set_interval(0.1, self.show_messages)
-        self.query_one("#input").focus()
+    def on_mount(self):
+        # Start with the messages that arrived before the app was ready.
+        for msg in self.messages:
+            self.queue.put_nowait(msg)
+        self.messages.notify(self.queue)
+        self.sync_task = asyncio.create_task(self.sync())
+        self.query_one(Input).focus()
 
-    async def on_unmount(self):
-        if self.nc is None:
-            return
-        # The tasks must be over before we close the connection.
-        tasks = [
-            self.heartbeat.listen_task,
-            self.heartbeat.publish_task,
-            self.chat.listen_task,
-        ]
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        await self.nc.close()
+    def on_unmount(self):
+        self.sync_task.cancel()
 
-    def show_people(self):
-        alive = set(self.heartbeat.alive())
-        lines = []
-        for name in sorted(self.heartbeat.heartbeats):
-            color = "red" if name in alive else "grey50"
-            lines.append(Text.assemble(("♥", color), " ", name))
-        self.query_one("#people", Static).update(Text("\n").join(lines))
-
-    def show_messages(self):
-        log = self.query_one("#messages", RichLog)
-        for msg in self.chat.messages[self.shown :]:
+    async def sync(self):
+        log = self.query_one(RichLog)
+        while True:
+            msg = await self.queue.get()
             text = msg.data.decode("utf-8", errors="replace")
             log.write(Text.assemble((msg.reply or "?", "bold"), ": ", text))
-            self.shown += 1
 
     async def on_input_submitted(self, event):
         message = event.value.strip()
-        if message and self.chat is not None:
+        if message:
             event.input.clear()
-            await self.chat.send(message)
+            await self.messages.send(message)
 
 
-def main():
+class Chat(App):
+    def __init__(self, heartbeat, messages):
+        super().__init__()
+        self.heartbeat = heartbeat
+        self.messages = messages
+
+    def compose(self):
+        with Horizontal():
+            yield Contacts(self.heartbeat)
+            yield Conversation(self.messages)
+
+
+async def main():
     args = sys.argv[1:]
     if len(args) != 1:
         sys.exit("Usage: python app.py NAME")
     name = args[0]
     if name.split() != [name]:
         sys.exit("NAME must not be empty or contain spaces.")
-    app = ChatApp(name)
-    app.run()
+    try:
+        nc = await nats.connect(NATS_SERVER)
+    except (OSError, asyncio.TimeoutError, nats.errors.Error) as error:
+        sys.exit(f"Cannot connect to {NATS_SERVER}: {error!r}")
+    heartbeat = Heartbeat(nc, name)
+    messages = Messages(nc, name)
+    app = Chat(heartbeat, messages)
+    try:
+        await app.run_async()
+    finally:
+        # Stop the tasks before closing the connection.
+        tasks = [
+            heartbeat.listen_task,
+            heartbeat.publish_task,
+            messages.listen_task,
+        ]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await nc.close()
     sys.exit(app.return_code)
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
