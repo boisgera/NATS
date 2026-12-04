@@ -26,6 +26,7 @@ CHAT_CHANNEL = "mines-chat"
 MODEL = "ministral-3:3b"
 OLLAMA = "http://localhost:11434/v1"
 
+
 class Heartbeat:
     def __init__(self, nc, name):
         self.nc = nc
@@ -36,7 +37,7 @@ class Heartbeat:
             asyncio.create_task(self.publish()),
         ]
 
-    async def publish(self, period=0.5):
+    async def publish(self, period=1.0):
         while True:
             await self.nc.publish("❤️", self.name.encode("utf-8"))
             await asyncio.sleep(period)
@@ -163,6 +164,7 @@ class Conversation(Vertical):
             event.input.clear()
             await self.messages.send(message)
 
+
 class Bot:
     def __init__(self, nc, name):
         self.ai = AsyncOpenAI(base_url=OLLAMA, api_key="unused")
@@ -216,19 +218,26 @@ async def async_main(user, bot):
     check_name(user, "'user'")
     if bot is not None:
         check_name(bot, "'bot'")
+        if bot == user:
+            sys.exit("'bot' must differ from 'user'.")
 
     nc = await nats.connect(NATS_SERVER)
     heartbeat = Heartbeat(nc, user)
     messages = Messages(nc, user)
-    if bot:
-        _botTask = Bot(nc, bot)
+    tasks = heartbeat.tasks + messages.tasks
+    if bot is not None:
+        tasks += Bot(nc, bot).tasks
     app = Chat(heartbeat, messages)
     try:
         await app.run_async()
     finally:
+        # Stop the tasks before closing the connection.
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await nc.flush()
         await nc.close()
-        sys.exit(app.return_code)
+    sys.exit(app.return_code)
 
 
 def main(user: str, bot: str | None = None):
