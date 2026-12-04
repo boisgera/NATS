@@ -2,23 +2,30 @@
 # requires-python = ">=3.11"
 # dependencies = [
 #     "nats-py>=2.11.0",
+#     "openai>=3.63.0",
 #     "rich>=14.2.0",
 #     "textual>=8.2.8",
+#     "typer>=0.20.0",
 # ]
 # ///
 
 import asyncio
 from datetime import datetime, timedelta
 import sys
+from typing import Annotated
 
+from openai import AsyncOpenAI
 import nats
 from rich.text import Text
 from textual.app import App
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Input, RichLog, Static
+import typer
 
 NATS_SERVER = "demo.nats.io"
-
+CHAT_CHANNEL = "mines-chat"
+MODEL = "ministral-3:3b"
+OLLAMA = "http://localhost:11434/v1"
 
 class Heartbeat:
     def __init__(self, nc, name):
@@ -27,7 +34,7 @@ class Heartbeat:
         self.heartbeats = {}
         self.tasks = [
             asyncio.create_task(self.listen()),
-            asyncio.create_task(self.publish())
+            asyncio.create_task(self.publish()),
         ]
 
     async def publish(self, period=0.5):
@@ -47,8 +54,6 @@ class Heartbeat:
 
 
 class Messages:
-    NAME = "mines-chat"
-
     def __init__(self, nc, name):
         self.nc = nc
         self.name = name
@@ -57,10 +62,10 @@ class Messages:
         self.tasks = [asyncio.create_task(self.listen())]
 
     async def send(self, message):
-        await self.nc.publish(Messages.NAME, message.encode("utf-8"), reply=self.name)
+        await self.nc.publish(CHAT_CHANNEL, message.encode("utf-8"), reply=self.name)
 
     async def listen(self):
-        sub = await self.nc.subscribe(Messages.NAME)
+        sub = await self.nc.subscribe(CHAT_CHANNEL)
         while True:
             msg = await sub.next_msg(timeout=None)
             for queue in self.listeners:
@@ -69,7 +74,7 @@ class Messages:
 
     def __iter__(self):
         return iter(self.messages)
-    
+
     def notify(self, queue):
         self.listeners.append(queue)
 
@@ -139,9 +144,6 @@ class Conversation(Vertical):
         yield Input(placeholder="Type a message…")
 
     def on_mount(self):
-        # Start with the messages that arrived before the app was ready.
-        for msg in self.messages:
-            self.queue.put_nowait(msg)
         self.messages.notify(self.queue)
         self.sync_task = asyncio.create_task(self.sync())
         self.query_one(Input).focus()
@@ -162,6 +164,37 @@ class Conversation(Vertical):
             event.input.clear()
             await self.messages.send(message)
 
+class Bot:
+    def __init__(self, nc, name):
+        self.ai = AsyncOpenAI(base_url=OLLAMA, api_key="unused")
+        self.name = name
+        self.heartbeat = Heartbeat(nc, name)
+        self.messages = Messages(nc, name)
+        self.queue = asyncio.Queue()
+        self.messages.notify(self.queue)
+        self.tasks = [
+            *self.heartbeat.tasks,
+            *self.messages.tasks,
+            asyncio.create_task(self.loop()),
+        ]
+
+    async def loop(self):
+        while True:
+            msg = await self.queue.get()
+            sender = msg.reply
+            text = msg.data.decode("utf-8", errors="replace")
+            if f"@{self.name}" in text and sender != self.name:
+                await self.messages.send(f"Hi {sender} 👋! Working on it...")
+                try:
+                    response = await self.ai.chat.completions.create(
+                        model=MODEL,
+                        messages=[{"role": "user", "content": text}],
+                    )
+                    answer = response.choices[0].message.content
+                except Exception as error:
+                    answer = f"(error: {error})"
+                await self.messages.send(f"🤖 {answer}")
+
 
 class Chat(App):
     def __init__(self, heartbeat, messages):
@@ -175,31 +208,33 @@ class Chat(App):
             yield Conversation(self.messages)
 
 
-async def main():
-    args = sys.argv[1:]
-    if len(args) != 1:
-        sys.exit("Usage: python app.py NAME")
-    name = args[0]
+def check_name(name, label):
     if name.split() != [name]:
-        sys.exit("NAME must not be empty or contain spaces.")
-    try:
-        nc = await nats.connect(NATS_SERVER)
-    except (OSError, asyncio.TimeoutError, nats.errors.Error) as error:
-        sys.exit(f"Cannot connect to {NATS_SERVER}: {error!r}")
-    heartbeat = Heartbeat(nc, name)
-    messages = Messages(nc, name)
+        sys.exit(f"{label} must not be empty or contain spaces.")
+
+
+async def async_main(user, bot):
+    check_name(user, "'user'")
+    if bot is not None:
+        check_name(bot, "'bot'")
+
+    nc = await nats.connect(NATS_SERVER)
+    heartbeat = Heartbeat(nc, user)
+    messages = Messages(nc, user)
+    if bot:
+        _botTask = Bot(nc, bot)
     app = Chat(heartbeat, messages)
     try:
         await app.run_async()
     finally:
-        # Stop the tasks before closing the connection.
-        tasks =heartbeat.tasks + messages.tasks
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await nc.flush()
         await nc.close()
-    sys.exit(app.return_code)
+        sys.exit(app.return_code)
+
+
+def main(user: str, bot: str | None = None):
+    asyncio.run(async_main(user, bot))
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    typer.run(main)
