@@ -99,4 +99,4 @@ From now on, we will use the demo server of NATS.
 
 [typer]: https://typer.tiangolo.com/ 
 [textual]: https://textual.textualize.io/
-[ollama] https://ollama.com/
+[ollama]: https://ollama.com/
