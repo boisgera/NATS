@@ -84,11 +84,11 @@ From now on, we will use the demo server of NATS.
 
  - [ ] **Chat.** Combine `Contacts` and `Conversation` into a single app.
 
- - [ ] **Hello AI!**. Install a [ollama] server on your computer and 
+ - [ ] **Hello AI!** Install a [ollama] server on your computer and 
    install/test a small model such as `ministral-3:3b` with
    `ollama run ministral-3:3b`.
 
- - [ ] **OpenAI API**. Use the `openai` async API in a small Python program
+ - [ ] **OpenAI API.** Use the `openai` async API in a small Python program
    to have a (memoryless) chat with your model.
 
  - [ ] **AI.** Add an optional value to the CLI named `--bot` to provide the
