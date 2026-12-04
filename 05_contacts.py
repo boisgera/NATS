@@ -9,7 +9,7 @@
 # ///
 
 # Contacts: publish your heartbeat and display everybody who has published one,
-# with a ❤️ for recent heartbeats and a 🩶 for the others.
+# with a 🩷 for recent heartbeats and a 🩶 for the others.
 # Usage: uv run 05_contacts.py NAME
 
 import asyncio
@@ -85,7 +85,7 @@ class Contacts(VerticalScroll):
         lines = []
         for name, seen in sorted(self.heartbeat):
             alive = now - seen <= timedelta(seconds=delay)
-            symbol = "❤️" if alive else "🩶"
+            symbol = "🩷" if alive else "🩶"
             lines.append(Text.assemble(symbol, " ", name))
         self.query_one(Static).update(Text("\n").join(lines))
 

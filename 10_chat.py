@@ -117,7 +117,7 @@ class Contacts(VerticalScroll):
         lines = []
         for name, seen in sorted(self.heartbeat):
             alive = now - seen <= timedelta(seconds=delay)
-            symbol = "❤️" if alive else "🩶"
+            symbol = "🩷" if alive else "🩶"
             lines.append(Text.assemble(symbol, " ", name))
         self.query_one(Static).update(Text("\n").join(lines))
 

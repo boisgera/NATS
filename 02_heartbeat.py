@@ -20,7 +20,7 @@ async def main():
     try:
         while True:
             await nc.publish("❤️", NAME.encode("utf-8"))
-            print(f"❤️ {NAME}")
+            print(f"🩷 {NAME}")
             await asyncio.sleep(1.0)
     finally:
         await nc.flush()

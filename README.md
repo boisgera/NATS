@@ -64,7 +64,7 @@ From now on, we will use the demo server of NATS.
  - [ ] **Contacts**. Make a `Contacts` app that 
    takes your name as an argument, continuously publishes your heartbeat and displays a list, refreshed every second, of all the people that published a heartbeat since you have started the app. 
    Sort this list alphabetically and display in front
-   of each name a ❤️ for the persons with a recent heartbeat and 🩶 for
+   of each name a 🩷 for the persons with a recent heartbeat and 🩶 for
    the other.
 
  - [ ] **Send messages.** Make a `Messages` class with a `send` method who
