@@ -15,7 +15,7 @@ async def heartbeat(name, dt):
     while True:
         await nc.publish("❤️", name.encode("utf-8"))
         time = datetime.datetime.now().strftime('%H:%M:%S')
-        print(f"{time} ❤️ {name}", file=sys.stderr)
+        print(f"{time} 🩷 {name}", file=sys.stderr)
         await asyncio.sleep(dt)
 
 
