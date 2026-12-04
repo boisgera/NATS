@@ -12,7 +12,6 @@
 import asyncio
 from datetime import datetime, timedelta
 import sys
-from typing import Annotated
 
 from openai import AsyncOpenAI
 import nats
@@ -118,8 +117,8 @@ class Contacts(VerticalScroll):
         lines = []
         for name, seen in sorted(self.heartbeat):
             alive = now - seen <= timedelta(seconds=delay)
-            color = "red" if alive else "grey50"
-            lines.append(Text.assemble(("♥", color), " ", name))
+            symbol = "❤️" if alive else "🩶"
+            lines.append(Text.assemble(symbol, " ", name))
         self.query_one(Static).update(Text("\n").join(lines))
 
 

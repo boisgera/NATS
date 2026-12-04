@@ -24,7 +24,9 @@ For further information, refer to the [asyncio documentation][asyncio].
 
 - [ ] Test the NATS client with `01_hello_world.py` (use the NATS demo server),
 
-- [ ] Install and start the NATS server binary/service,
+Optional:
+
+- [ ] Install and start a NATS server locally,
 
 - [ ] Adapt hello world to test your local NATS server.
 
@@ -44,35 +46,57 @@ Learn the basics of the [NATS Python client API](https://nats-io.github.io/nats.
 
 ## Practice
 
- - [ ] **Identity.** Select an name to identify yourself (e.g. `boisgera` for myself).
+From now on, we will use the demo server of NATS.
+
+ - [ ] **Identity.** Select an name to identify yourself (e.g. `boisgera` for myself; don't use spaces in it!).
 
  - [ ] **Heartbeat.** Send every second a message with subject `"❤️"` 
       and with data your (utf-8 encoded) name.
 
- - [ ] **Alive?** Create a python file with an async function `alive` 
-   that list (once, alphabetically) each name that has at least one heartbeat 
-   over a 3.0 second period. Print each name on a line when the python file is
-   invoked as a script. 
-   
- - [ ] **Watcher**. Use [rich](https://rich.readthedocs.io/en/latest/) 
-  to make a script that continuously display the list of heartbeat names.
+ - [ ] **Annie are you ok?** Create a `Heartbeat` class that publish your own  
+   heartbeat and continuously collects all heartbeats in the background and 
+   store the latest date of each heartbeat in a dictionary, with the user 
+   named used as a key. 
 
- - [ ] **Inbox.** Subscribe to the channel which is your name
-   and print every message that you receive in this channel.
-   Combine this program with the publication of your heartbeat.
+ - [ ] **Command-line.** 
+   Familiarize yourself with the [typer] and [textual] libraries.
 
- - [ ] **Greetings.** Send a (utf-8 encoded) greeting message to a person who has a heartbeat.
+ - [ ] **Contacts**. Make a `Contacts` app that 
+   takes your name as an argument, continuously publishes your heartbeat and displays a list, refreshed every second, of all the people that published a heartbeat since you have started the app. 
+   Sort this list alphabetically and display in front
+   of each name a ❤️ for the persons with a recent heartbeat and 🩶 for
+   the other.
 
- - [ ] **Reply.** Send another message to someone with a specific
-   question. Specify the `reply` argument to `publish` in order
-   to get an answer!
+ - [ ] **Send messages.** Make a `Messages` class with a `send` method who
+   publishes each message you give (with the appropriate `reply` field)
+   on the "mines-chat" channel.
 
- - [ ] **Replies.** There are several way to identify among all the
-   messages that you get which one correspond to the answer to a specific
-   message you get. One way consists in using an ephemeral channel which
-   you will use only for this answer, and specify its (uniquely generated 
-   name) in the `reply` argument.
+ - [ ] **Receive messages.** Have `Messages` create a task in the background to 
+   collect all messages publishes in the "mines-chat" channel to a `messages` 
+   field.
 
- - [ ] **JSON.** Make some NATS server to provide access to
-   search [Chuck Norris Jokes](https://api.chucknorris.io/)
-   and also make the corresponding client.
+ - [ ] **Listeners.** Add a `notify` method to `Messages` that takes an asyncio 
+   Queue and sends it any new message that it receives from "mines-chat" asap.
+
+ - [ ] **Conversation.** Make a `Conversation` app that combines a `RichLog`
+   to display the messages and an `Input` to send messages to provide a 
+   CLI interface to the `Messages`.
+
+ - [ ] **Chat.** Combine `Contacts` and `Conversation` into a single app.
+
+ - [ ] **Hello AI!**. Install a [ollama] server on your computer and 
+   install/test a small model such as `ministral-3:3b` with
+   `ollama run ministral-3:3b`.
+
+ - [ ] **OpenAI API**. Use the `openai` async API in a small Python program
+   to have a (memoryless) chat with your model.
+
+ - [ ] **AI.** Add an optional value to the CLI named `--bot` to provide the
+   name of a bot. If it's provided, publish a heartbeat for it, then every
+   time that a message mentions (with "@" then the name of the bot) the bot
+   on a message, have the bot quickly acknowledge the question, then work
+   on the answer and publishes it as soon as it's available.
+
+[typer]: https://typer.tiangolo.com/ 
+[textual]: https://textual.textualize.io/
+[ollama] https://ollama.com/
