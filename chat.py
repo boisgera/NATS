@@ -9,6 +9,10 @@
 # ]
 # ///
 
+# AI: an optional --bot NAME runs a bot (with its own heartbeat) that answers
+# every message mentioning @NAME, with a quick acknowledgement first.
+# Usage: uv run 12_ai.py NAME [--bot BOT_NAME]
+
 import asyncio
 from datetime import datetime, timedelta
 import sys
